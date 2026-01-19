@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Web NFC Tool</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 700px; margin: 2rem auto; padding: 1rem; background-color: #f8f9fa; }
+        .card { background: white; border: 1px solid #dee2e6; padding: 1.5rem; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 1rem; }
+        .btn-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 1rem; }
+        button { flex: 1; min-width: 140px; padding: 0.8rem; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; transition: opacity 0.2s; }
+        button:disabled { background: #adb5bd !important; cursor: not-allowed; }
+        .btn-scan { background: #6f42c1; color: white; }
+        .btn-write { background: #007bff; color: white; }
+        .btn-format { background: #28a745; color: white; }
+        input { width: 100%; padding: 0.8rem; margin: 10px 0; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; }
+        #log { background: #212529; color: #39ff14; padding: 1rem; border-radius: 8px; font-family: 'Courier New', monospace; height: 300px; overflow-y: auto; font-size: 0.85rem; }
+        .tag-info { color: #007bff; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h2>NFC Read/Write Station</h2>
+    
+    <div class="card">
+        <div id="status">Checking NFC compatibility...</div>
+        <hr>
+        <label><strong>Data to Write:</strong></label>
+        <input type="text" id="nfcInput" placeholder="Enter URL (https://...) or Text">
+
+        <div class="btn-group">
+            <button id="scanBtn" class="btn-scan">Start Scanning</button>
+            <button id="writeBtn" class="btn-write">Write Data</button>
+            <button id="formatBtn" class="btn-format">Format/Erase</button>
+        </div>
+    </div>
+
+    <div id="log">--- System Logs Ready ---<br></div>
+
+    <script>
+        const logArea = document.getElementById('log');
+        const statusEl = document.getElementById('status');
+        const scanBtn = document.getElementById('scanBtn');
+        const writeBtn = document.getElementById('writeBtn');
+        const formatBtn = document.getElementById('formatBtn');
+
+        function log(message, type = 'info') {
+            const time = new Date().toLocaleTimeString();
+            const color = type === 'error' ? 'red' : (type === 'success' ? '#39ff14' : 'white');
+            logArea.innerHTML = `<span style="color: gray">[${time}]</span> <span style="color: ${color}">${message}</span><br>` + logArea.innerHTML;
+        }
+
+        if ('NDEFReader' in window) {
+            statusEl.innerHTML = "✅ <strong>NFC Status:</strong> Ready to tap.";
+            statusEl.style.color = "green";
+        } else {
+            statusEl.innerHTML = "❌ <strong>NFC Status:</strong> Not supported on this device/browser.";
+            statusEl.style.color = "red";
+            [scanBtn, writeBtn, formatBtn].forEach(b => b.disabled = true);
+        }
+
+        // --- SCAN / READ LOGIC ---
+        scanBtn.addEventListener('click', async () => {
+            try {
+                const ndef = new NDEFReader();
+                await ndef.scan();
+                log("Scanning started... Tap a tag.", "info");
+
+                ndef.addEventListener("readingerror", () => {
+                    log("Argh! Cannot read data from the NFC tag. Try another one.", "error");
+                });
+
+                ndef.addEventListener("reading", ({ message, serialNumber }) => {
+                    log(`>>> Tag Detected! Serial: ${serialNumber}`, "success");
+                    
+                    for (const record of message.records) {
+                        log(`Record Type: ${record.recordType}`);
+                        log(`MIME Type: ${record.mediaType || 'N/A'}`);
+                        
+                        const decoder = new TextDecoder();
+                        log(`Content: ${decoder.decode(record.data)}`, "success");
+                    }
+                });
+            } catch (error) {
+                log("Error: " + error, "error");
+            }
+        });
+
+        // --- WRITE LOGIC ---
+        writeBtn.addEventListener('click', async () => {
+            const val = document.getElementById('nfcInput').value;
+            if (!val) return log("Please enter content to write.", "error");
+
+            try {
+                const ndef = new NDEFReader();
+                await ndef.write(val);
+                log(`Successfully wrote data to tag!`, "success");
+            } catch (error) {
+                log("Write failed: " + error, "error");
+            }
+        });
+
+        // --- FORMAT LOGIC ---
+        formatBtn.addEventListener('click', async () => {
+            try {
+                const ndef = new NDEFReader();
+                await ndef.write({ records: [] });
+                log("Tag formatted (NDEF cleared).", "success");
+            } catch (error) {
+                log("Format failed: " + error, "error");
+            }
+        });
+    </script>
+</body>
+</html>
